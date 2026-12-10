@@ -1,6 +1,7 @@
+{# Выбор состояния записи. Используется в create.html и update.html. #}
+{% set current = request.form['status'] or (post['status'] if post else 'draft') %}
 <label for="status">Состояние</label>
 <select name="status" id="status">
-  {% set current = (post['status'] if post else 'draft') %}
-  <option value="draft"     {% if current == 'draft' %}selected{% endif %}>Черновик</option>
-  <option value="published" {% if current == 'published' %}selected{% endif %}>Опубликовано</option>
+  <option value="draft"{% if current == 'draft' %} selected{% endif %}>Черновик</option>
+  <option value="published"{% if current == 'published' %} selected{% endif %}>Опубликовано</option>
 </select>

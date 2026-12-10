@@ -67,7 +67,7 @@ def index():
         " author_id, username"
         " FROM post p JOIN user u ON p.author_id = u.id"
         " WHERE p.status = 'published'"
-        " ORDER BY p.published_at DESC, p.id DESC"
+        " ORDER BY COALESCE(p.published_at, p.created) DESC, p.id DESC"
     ).fetchall()
     return render_template("blog/index.html", posts=posts)
 
