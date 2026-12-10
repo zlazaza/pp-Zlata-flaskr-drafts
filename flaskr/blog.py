@@ -1,46 +1,31 @@
-from flask import Blueprint
-from flask import flash
-from flask import g
-from flask import redirect
-from flask import render_template
-from flask import request
-from flask import url_for
+from flask import (
+    Blueprint, flash, g, redirect, render_template, request, url_for
+)
 from werkzeug.exceptions import abort
 
-from .auth import login_required
-from .db import get_db
+from flaskr.auth import login_required
+from flaskr.db import get_db
 
 bp = Blueprint("blog", __name__)
 
+STATUS_DRAFT = "draft"
+STATUS_PUBLISHED = "published"
+ALLOWED_STATUSES = (STATUS_DRAFT, STATUS_PUBLISHED)
 
-@bp.route("/")
-def index():
-    """Show all the posts, most recent first."""
-    db = get_db()
-    posts = db.execute(
-        "SELECT p.id, title, body, created, author_id, username"
-        " FROM post p JOIN user u ON p.author_id = u.id"
-        " ORDER BY created DESC"
-    ).fetchall()
-    return render_template("blog/index.html", posts=posts)
+
+def _read_status(form):
+    """Берём статус из формы; всё неизвестное считаем черновиком (безопасный вариант)."""
+    status = form.get("status", STATUS_DRAFT)
+    return status if status in ALLOWED_STATUSES else STATUS_DRAFT
 
 
 def get_post(id, check_author=True):
-    """Get a post and its author by id.
-
-    Checks that the id exists and optionally that the current user is
-    the author.
-
-    :param id: id of post to get
-    :param check_author: require the current user to be the author
-    :return: the post with author information
-    :raise 404: if a post with the given id doesn't exist
-    :raise 403: if the current user isn't the author
-    """
+    """Получить пост для изменения (update/delete/publish). Только автор."""
     post = (
         get_db()
         .execute(
-            "SELECT p.id, title, body, created, author_id, username"
+            "SELECT p.id, title, body, created, published_at, status,"
+            " author_id, username"
             " FROM post p JOIN user u ON p.author_id = u.id"
             " WHERE p.id = ?",
             (id,),
@@ -52,18 +37,66 @@ def get_post(id, check_author=True):
         abort(404, f"Post id {id} doesn't exist.")
 
     if check_author and post["author_id"] != g.user["id"]:
-        abort(403)
+        # Не раскрываем существование чужого черновика
+        abort(404 if post["status"] == STATUS_DRAFT else 403)
 
     return post
+
+
+def get_visible_post(id):
+    """Получить пост для просмотра: опубликованный — всем, черновик — только автору."""
+    post = get_post(id, check_author=False)
+
+    if post["status"] == STATUS_DRAFT:
+        if g.user is None or g.user["id"] != post["author_id"]:
+            abort(404)
+
+    return post
+
+
+@bp.route("/")
+def index():
+    """Общая лента: только опубликованные записи."""
+    db = get_db()
+    posts = db.execute(
+        "SELECT p.id, title, body, created, published_at, status,"
+        " author_id, username"
+        " FROM post p JOIN user u ON p.author_id = u.id"
+        " WHERE p.status = 'published'"
+        " ORDER BY p.published_at DESC, p.id DESC"
+    ).fetchall()
+    return render_template("blog/index.html", posts=posts)
+
+
+@bp.route("/drafts")
+@login_required
+def drafts():
+    """Личный список черновиков текущего пользователя."""
+    db = get_db()
+    posts = db.execute(
+        "SELECT p.id, title, body, created, status, author_id, username"
+        " FROM post p JOIN user u ON p.author_id = u.id"
+        " WHERE p.author_id = ? AND p.status = 'draft'"
+        " ORDER BY p.created DESC, p.id DESC",
+        (g.user["id"],),
+    ).fetchall()
+    return render_template("blog/drafts.html", posts=posts)
+
+
+@bp.route("/<int:id>/")
+def detail(id):
+    """Просмотр записи по прямой ссылке (с проверкой доступа к черновикам)."""
+    post = get_visible_post(id)
+    return render_template("blog/detail.html", post=post)
 
 
 @bp.route("/create", methods=("GET", "POST"))
 @login_required
 def create():
-    """Create a new post for the current user."""
     if request.method == "POST":
-        title = request.form["title"]
+        title = request.form["title"].strip()
         body = request.form["body"]
+        status = _read_status(request.form)
         error = None
 
         if not title:
@@ -74,24 +107,29 @@ def create():
         else:
             db = get_db()
             db.execute(
-                "INSERT INTO post (title, body, author_id) VALUES (?, ?, ?)",
-                (title, body, g.user["id"]),
+                "INSERT INTO post (title, body, author_id, status, published_at)"
+                " VALUES (?, ?, ?, ?,"
+                "  CASE WHEN ? = 'published' THEN CURRENT_TIMESTAMP END)",
+                (title, body, g.user["id"], status, status),
             )
             db.commit()
+            if status == STATUS_DRAFT:
+                flash("Черновик сохранён.")
+                return redirect(url_for("blog.drafts"))
             return redirect(url_for("blog.index"))
 
-    return render_template("blog/create.html")
+    return render_template("blog/create.html", post=None)
 
 
 @bp.route("/<int:id>/update", methods=("GET", "POST"))
 @login_required
 def update(id):
-    """Update a post if the current user is the author."""
     post = get_post(id)
 
     if request.method == "POST":
-        title = request.form["title"]
+        title = request.form["title"].strip()
         body = request.form["body"]
+        status = _read_status(request.form)
         error = None
 
         if not title:
@@ -101,23 +139,44 @@ def update(id):
             flash(error)
         else:
             db = get_db()
+            # published_at ставим только при первой публикации;
+            # при возврате в черновик — сбрасываем
             db.execute(
-                "UPDATE post SET title = ?, body = ? WHERE id = ?", (title, body, id)
+                "UPDATE post SET title = ?, body = ?, status = ?,"
+                " published_at = CASE"
+                "   WHEN ? = 'published' THEN COALESCE(published_at, CURRENT_TIMESTAMP)"
+                "   ELSE NULL END"
+                " WHERE id = ?",
+                (title, body, status, status, id),
             )
             db.commit()
+            if status == STATUS_DRAFT:
+                return redirect(url_for("blog.drafts"))
             return redirect(url_for("blog.index"))
 
     return render_template("blog/update.html", post=post)
 
 
+@bp.route("/<int:id>/publish", methods=("POST",))
+@login_required
+def publish(id):
+    """Быстрая публикация черновика из списка."""
+    get_post(id)  # проверка автора
+    db = get_db()
+    db.execute(
+        "UPDATE post SET status = 'published',"
+        " published_at = COALESCE(published_at, CURRENT_TIMESTAMP)"
+        " WHERE id = ?",
+        (id,),
+    )
+    db.commit()
+    flash("Запись опубликована.")
+    return redirect(url_for("blog.index"))
+
+
 @bp.route("/<int:id>/delete", methods=("POST",))
 @login_required
 def delete(id):
-    """Delete a post.
-
-    Ensures that the post exists and that the logged in user is the
-    author of the post.
-    """
     get_post(id)
     db = get_db()
     db.execute("DELETE FROM post WHERE id = ?", (id,))

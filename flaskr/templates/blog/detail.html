@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+
+{% block header %}
+  <h1>{% block title %}{{ post['title'] }}{% endblock %}</h1>
+  {% if g.user and g.user['id'] == post['author_id'] %}
+    <a class="action" href="{{ url_for('blog.update', id=post['id']) }}">Редактировать</a>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+  <div class="about">
+    {{ post['username'] }}
+    {% if post['status'] == 'draft' %}<strong>(черновик, виден только вам)</strong>{% endif %}
+  </div>
+  <p class="body">{{ post['body'] }}</p>
+{% endblock %}

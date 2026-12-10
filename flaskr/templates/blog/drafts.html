@@ -1,0 +1,28 @@
+{% extends 'base.html' %}
+
+{% block header %}
+  <h1>{% block title %}Мои черновики{% endblock %}</h1>
+  <a class="action" href="{{ url_for('blog.create') }}">Новая запись</a>
+{% endblock %}
+
+{% block content %}
+  {% for post in posts %}
+    <article class="post">
+      <header>
+        <div>
+          <h1><a href="{{ url_for('blog.detail', id=post['id']) }}">{{ post['title'] }}</a>
+              <small>[черновик]</small></h1>
+          <div class="about">создан {{ post['created'].strftime('%Y-%m-%d') }}</div>
+        </div>
+        <a class="action" href="{{ url_for('blog.update', id=post['id']) }}">Редактировать</a>
+        <form action="{{ url_for('blog.publish', id=post['id']) }}" method="post">
+          <input type="submit" value="Опубликовать">
+        </form>
+      </header>
+      <p class="body">{{ post['body'] }}</p>
+    </article>
+    {% if not loop.last %}<hr>{% endif %}
+  {% else %}
+    <p>Черновиков пока нет.</p>
+  {% endfor %}
+{% endblock %}
