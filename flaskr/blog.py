@@ -13,10 +13,14 @@ STATUS_PUBLISHED = "published"
 ALLOWED_STATUSES = (STATUS_DRAFT, STATUS_PUBLISHED)
 
 
-def _read_status(form):
-    """Берём статус из формы; всё неизвестное считаем черновиком (безопасный вариант)."""
-    status = form.get("status", STATUS_DRAFT)
-    return status if status in ALLOWED_STATUSES else STATUS_DRAFT
+def _read_status(form, default):
+    """Берём состояние из формы.
+
+    Если поля нет или значение неизвестно, возвращаем default:
+    для новой записи это черновик, для существующей её текущее состояние.
+    """
+    status = form.get("status")
+    return status if status in ALLOWED_STATUSES else default
 
 
 def get_post(id, check_author=True):
@@ -96,7 +100,7 @@ def create():
     if request.method == "POST":
         title = request.form["title"].strip()
         body = request.form["body"]
-        status = _read_status(request.form)
+        status = _read_status(request.form, STATUS_DRAFT)
         error = None
 
         if not title:
@@ -129,7 +133,7 @@ def update(id):
     if request.method == "POST":
         title = request.form["title"].strip()
         body = request.form["body"]
-        status = _read_status(request.form)
+        status = _read_status(request.form, post["status"])
         error = None
 
         if not title:
