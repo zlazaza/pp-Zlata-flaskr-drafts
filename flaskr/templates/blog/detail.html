@@ -2,15 +2,18 @@
 
 {% block header %}
   <h1>{% block title %}{{ post['title'] }}{% endblock %}</h1>
-  {% if g.user and g.user['id'] == post['author_id'] %}
-    <a class="action" href="{{ url_for('blog.update', id=post['id']) }}">Редактировать</a>
+  {% if g.user['id'] == post['author_id'] %}
+    <a class="action" href="{{ url_for('blog.update', id=post['id']) }}">Edit</a>
   {% endif %}
 {% endblock %}
 
 {% block content %}
   <div class="about">
-    {{ post['username'] }}
-    {% if post['status'] == 'draft' %}<strong>(черновик, виден только вам)</strong>{% endif %}
+    {% if post['status'] == 'draft' %}
+      черновик, виден только вам
+    {% else %}
+      by {{ post['username'] }} on {{ (post['published_at'] or post['created']).strftime('%Y-%m-%d') }}
+    {% endif %}
   </div>
   <p class="body">{{ post['body'] }}</p>
 {% endblock %}

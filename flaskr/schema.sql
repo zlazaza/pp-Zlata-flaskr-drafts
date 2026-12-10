@@ -1,3 +1,6 @@
+-- Initialize the database.
+-- Drop any existing data and create empty tables.
+
 DROP TABLE IF EXISTS user;
 DROP TABLE IF EXISTS post;
 
@@ -15,9 +18,9 @@ CREATE TABLE post (
   title TEXT NOT NULL,
   body TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'published'
-         CHECK (status IN ('draft', 'published')),
+    CHECK (status IN ('draft', 'published')),
   FOREIGN KEY (author_id) REFERENCES user (id)
 );
 
-CREATE INDEX idx_post_status_published ON post (status, published_at DESC);
+CREATE INDEX idx_post_status_published ON post (status, published_at);
 CREATE INDEX idx_post_author_status ON post (author_id, status);
