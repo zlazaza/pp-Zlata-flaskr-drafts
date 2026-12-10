@@ -181,8 +181,10 @@ def publish(id):
 @bp.route("/<int:id>/delete", methods=("POST",))
 @login_required
 def delete(id):
-    get_post(id)
+    post = get_post(id)
     db = get_db()
     db.execute("DELETE FROM post WHERE id = ?", (id,))
     db.commit()
+    if post["status"] == STATUS_DRAFT:
+        return redirect(url_for("blog.drafts"))
     return redirect(url_for("blog.index"))
