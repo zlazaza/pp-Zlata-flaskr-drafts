@@ -165,16 +165,16 @@ def update(id):
 @login_required
 def publish(id):
     """Быстрая публикация черновика из списка."""
-    get_post(id)  # проверка автора
-    db = get_db()
-    db.execute(
-        "UPDATE post SET status = 'published',"
-        " published_at = COALESCE(published_at, CURRENT_TIMESTAMP)"
-        " WHERE id = ?",
-        (id,),
-    )
-    db.commit()
-    flash("Запись опубликована.")
+    post = get_post(id)  # проверка автора
+    if post["status"] == STATUS_DRAFT:
+        db = get_db()
+        db.execute(
+            "UPDATE post SET status = 'published',"
+            " published_at = CURRENT_TIMESTAMP WHERE id = ?",
+            (id,),
+        )
+        db.commit()
+        flash("Запись опубликована.")
     return redirect(url_for("blog.index"))
 
 
